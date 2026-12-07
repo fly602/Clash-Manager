@@ -267,7 +267,7 @@ func (h *helper) restoreBypassLocked(ctx context.Context, p *bypassPreferences, 
 		if e != nil {
 			return e
 		}
-		if exists && owner == "clash-manager:"+s.Token && s.CorePID == pid && s.Mode == p.Mode && s.Interface == p.Interface && s.Port == yamlInteger(string(raw), p.Mode+"-port", 0) {
+		if exists && owner == bypassWebUser()+":"+s.Token && s.CorePID == pid && s.Mode == p.Mode && s.Interface == p.Interface && s.Port == yamlInteger(string(raw), p.Mode+"-port", 0) {
 			return nil
 		}
 		if err = h.cleanupBypassLocked(ctx, 0); err != nil {

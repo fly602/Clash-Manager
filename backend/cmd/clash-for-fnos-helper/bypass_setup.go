@@ -24,6 +24,10 @@ const bypassTable = "clash_manager_bypass"
 const bypassRoute = "18462"
 const bypassMark = "0x434d/0xffff"
 
+func bypassWebUser() string {
+	return env("APP_WEB_USER", "clash-manager")
+}
+
 type bypassState struct {
 	Schema          int             `json:"schema"`
 	Token           string          `json:"token"`
@@ -352,7 +356,7 @@ func (h *helper) cleanupBypassLocked(ctx context.Context, pid int) error {
 		return err
 	}
 	if exists {
-		if owner != "clash-manager:"+s.Token {
+		if owner != bypassWebUser()+":"+s.Token {
 			return errors.New("接管表归属已变化，拒绝删除")
 		}
 		if _, err = ops.run(ctx, "", "nft", "delete", "table", "ip", bypassTable); err != nil {
@@ -434,7 +438,7 @@ func (h *helper) bypassManagedStatus(ctx context.Context, rules ...[]byte) map[s
 		case !exists:
 			status["rulesPresent"] = false
 			status["error"] = "接管规则已不存在，请停用恢复后重新配置"
-		case owner != "clash-manager:"+s.Token:
+		case owner != bypassWebUser()+":"+s.Token:
 			status["rulesPresent"] = false
 			status["error"] = "接管规则归属与恢复记录不一致，为避免误删已保留规则"
 		default:

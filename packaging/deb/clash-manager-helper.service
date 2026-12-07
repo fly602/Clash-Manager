@@ -8,7 +8,7 @@ Type=simple
 User=root
 Group=clash-manager
 UMask=0027
-Environment=APP_PLATFORM=linux APP_DIR=/usr/lib/clash-manager APP_CONFIG_DIR=/var/lib/clash-manager/config APP_STATE_DIR=/var/lib/clash-manager/state PRIV_SOCKET_PATH=/run/clash-manager/helper.sock APP_NETWORK_SCOPE=host
+Environment=APP_PLATFORM=linux APP_DIR=/usr/lib/clash-manager APP_CONFIG_DIR=/var/lib/clash-manager/config APP_STATE_DIR=/var/lib/clash-manager/state PRIV_SOCKET_PATH=/run/clash-manager/helper.sock APP_NETWORK_SCOPE=host APP_WEB_USER=clash-manager
 EnvironmentFile=/etc/clash-manager/clash-manager.conf
 RuntimeDirectory=clash-manager
 RuntimeDirectoryMode=0750

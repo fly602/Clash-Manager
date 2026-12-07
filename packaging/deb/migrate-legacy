@@ -1,0 +1,83 @@
+#!/bin/sh
+set -eu
+APP='@@APP@@'
+LEGACY='clash-manager'
+
+[ "$APP" = "$LEGACY" ] && exit 0
+
+log() { printf 'Migration: %s\n' "$*" >&2; }
+
+# Stop either layout before moving files or renaming the account.
+for unit in "$APP.service" "$APP-helper.service" "$LEGACY.service" "$LEGACY-helper.service"; do
+    systemctl stop "$unit" >/dev/null 2>&1 || true
+done
+
+# Rename the legacy account first so existing ownership stays valid.
+if getent passwd "$LEGACY" >/dev/null 2>&1 && ! getent passwd "$APP" >/dev/null 2>&1; then
+    usermod -l "$APP" -d "/var/lib/$APP" "$LEGACY"
+fi
+if getent group "$LEGACY" >/dev/null 2>&1 && ! getent group "$APP" >/dev/null 2>&1; then
+    groupmod -n "$APP" "$LEGACY"
+fi
+# Fresh installs and failed renames still need the account for the steps below.
+if ! getent group "$APP" >/dev/null 2>&1; then
+    addgroup --system "$APP"
+fi
+if ! getent passwd "$APP" >/dev/null 2>&1; then
+    adduser --system --ingroup "$APP" --home "/var/lib/$APP" --no-create-home --disabled-login "$APP"
+fi
+
+# Migrate the environment file and credentials.
+if [ -d "/etc/$LEGACY" ]; then
+    install -d -m 0750 -o root -g "$APP" "/etc/$APP"
+    if [ -f "/etc/$LEGACY/$LEGACY.conf" ]; then
+        sed -e "s#/usr/lib/$LEGACY#/usr/lib/$APP#g" \
+            -e "s#/etc/$LEGACY#/etc/$APP#g" \
+            -e "s#/var/lib/$LEGACY#/var/lib/$APP#g" \
+            -e "s#/run/$LEGACY#/run/$APP#g" \
+            -e "s/\b$LEGACY\b/$APP/g" \
+            "/etc/$LEGACY/$LEGACY.conf" > "/etc/$APP/$APP.conf.migrate"
+        chown root:root "/etc/$APP/$APP.conf.migrate"
+        chmod 0644 "/etc/$APP/$APP.conf.migrate"
+        mv -f "/etc/$APP/$APP.conf.migrate" "/etc/$APP/$APP.conf"
+    fi
+    if [ -f "/etc/$LEGACY/password" ] && [ ! -e "/etc/$APP/password" ]; then
+        install -m 0640 -o root -g "$APP" "/etc/$LEGACY/password" "/etc/$APP/password"
+    fi
+    rm -rf "/etc/$LEGACY"
+fi
+
+# Move persistent data without clobbering anything already at the new path.
+if [ -d "/var/lib/$LEGACY" ]; then
+    if [ ! -e "/var/lib/$APP" ]; then
+        mv "/var/lib/$LEGACY" "/var/lib/$APP"
+    else
+        cp -an "/var/lib/$LEGACY/." "/var/lib/$APP/"
+        rm -rf "/var/lib/$LEGACY"
+    fi
+fi
+
+# The old socket directory is recreated by systemd.
+rm -rf "/run/$LEGACY"
+
+# Rewrite absolute legacy paths stored in settings, profiles and backups.
+if [ -d "/var/lib/$APP" ]; then
+    find "/var/lib/$APP" -type f \( -name '*.json' -o -name '*.yaml' -o -name '*.yml' \) -print0 2>/dev/null \
+        | xargs -0 -r sed -i \
+            -e "s#/usr/lib/$LEGACY#/usr/lib/$APP#g" \
+            -e "s#/etc/$LEGACY#/etc/$APP#g" \
+            -e "s#/var/lib/$LEGACY#/var/lib/$APP#g" \
+            -e "s#/run/$LEGACY#/run/$APP#g"
+fi
+
+# Old absolute paths can also appear in retained core and web logs.
+if [ -d "/var/lib/$APP" ]; then
+    find "/var/lib/$APP" -type f \( -name '*.log' -o -name '*.log.part-*' \) -print0 2>/dev/null \
+        | xargs -0 -r sed -i \
+            -e "s#/usr/lib/$LEGACY#/usr/lib/$APP#g" \
+            -e "s#/etc/$LEGACY#/etc/$APP#g" \
+            -e "s#/var/lib/$LEGACY#/var/lib/$APP#g" \
+            -e "s#/run/$LEGACY#/run/$APP#g"
+fi
+
+log "migrated $LEGACY to $APP"

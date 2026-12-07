@@ -29,9 +29,11 @@ for file in args.packages:
         metadata=get(control,'control').decode()
         arch=re.search(r'^Architecture: (\w+)$',metadata,re.M)[1]
         service=re.search(r'^Package: (\S+)$',metadata,re.M)[1]
+        app='clash-manager' if service=='clash-manager' else service
+        binary_prefix='clash' if app=='clash-manager' else app
         assert arch in ['amd64','arm64'] and f'Version: {version}\n' in metadata
         assert 'systemd (>= 247)' in metadata and 'init-system-helpers' in metadata
-        assert get(control,'conffiles').decode().strip()=='/etc/clash-manager/clash-manager.conf'
+        assert get(control,'conffiles').decode().strip()==f'/etc/{app}/{app}.conf'
         for entry in list(control.getmembers())+list(data.getmembers()):
             assert '..' not in Path(entry.name).parts and not entry.name.startswith('/')
             assert not any(x.startswith('._') for x in Path(entry.name).parts)
@@ -39,10 +41,10 @@ for file in args.packages:
         for script in ['postinst','prerm','postrm']:
             assert control.getmember('./'+script).mode==0o755
         for component in ['web','helper']:
-            binary=get(data,f'usr/lib/clash-manager/bin/clash-{component}')
+            binary=get(data,f'usr/lib/{app}/bin/{binary_prefix}-{component}')
             assert binary[:5]==b'\x7fELF\x02'
             assert struct.unpack('<H',binary[18:20])[0]=={'amd64':62,'arm64':183}[arch]
-        coremeta=json.loads(get(data,'usr/lib/clash-manager/core/bundled-core.json'))
+        coremeta=json.loads(get(data,f'usr/lib/{app}/core/bundled-core.json'))
         corepath=next(m.name for m in data.getmembers() if m.name.endswith('.gz') and 'mihomo-linux-' in m.name)
         core=data.extractfile(corepath).read()
         sourcearch='x86' if arch=='amd64' else 'arm'
@@ -52,16 +54,16 @@ for file in args.packages:
         core_elf=gzip.decompress(core)
         assert core_elf[:5]==b'\x7fELF\x02'
         assert struct.unpack('<H',core_elf[18:20])[0]=={'amd64':62,'arm64':183}[arch]
-        assert get(data,'etc/clash-manager/clash-manager.conf').decode().startswith('# systemd environment file')
-        assert 'LISTEN_ADDR=127.0.0.1:8080' in get(data,'etc/clash-manager/clash-manager.conf').decode()
+        assert get(data,f'etc/{app}/{app}.conf').decode().startswith('# systemd environment file')
+        assert 'LISTEN_ADDR=127.0.0.1:8080' in get(data,f'etc/{app}/{app}.conf').decode()
         assert not any(m.name.endswith('/password') for m in data.getmembers()),'bundled credential'
         for m in data.getmembers():
-            if m.name.startswith('./usr/lib/clash-manager/public/') and m.isfile():
-                rel=m.name.removeprefix('./usr/lib/clash-manager/public/')
+            if m.name.startswith(f'./usr/lib/{app}/public/') and m.isfile():
+                rel=m.name.removeprefix(f'./usr/lib/{app}/public/')
                 assert data.extractfile(m).read()==(root/'web/dist'/rel).read_bytes(),rel
         assert 'APP_PLATFORM=linux' in get(data,f'lib/systemd/system/{service}.service').decode()
         assert f'PartOf={service}.service' in get(data,f'lib/systemd/system/{service}-helper.service').decode()
-        assert b'APP_AUTH_PASSWORD_FILE' in get(data,'usr/lib/clash-manager/start-helper')
+        assert b'APP_AUTH_PASSWORD_FILE' in get(data,f'usr/lib/{app}/start-helper')
     sha=hashlib.sha256(raw).hexdigest()
     assert file.with_suffix('.deb.sha256').read_text().split()[0]==sha
     results.append({'file':file.name,'version':version,'architecture':arch,'sha256':sha,'core':coremeta})

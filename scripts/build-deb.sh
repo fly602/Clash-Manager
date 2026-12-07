@@ -5,6 +5,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_RELEASE_VERSION="$(cat "$ROOT/VERSION")"
 PACKAGE_NAME="${PACKAGE_NAME:-clash-manager}"
 printf '%s' "$PACKAGE_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid PACKAGE_NAME' >&2; exit 1; }
+APP_NAME="${APP_NAME:-$PACKAGE_NAME}"
+printf '%s' "$APP_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid APP_NAME' >&2; exit 1; }
+BIN_PREFIX="${BIN_PREFIX:-$([ "$APP_NAME" = clash-manager ] && echo clash || echo "$APP_NAME")}"
+printf '%s' "$BIN_PREFIX" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$' || { echo 'Invalid BIN_PREFIX' >&2; exit 1; }
 SERVICE_NAME="${SERVICE_NAME:-$PACKAGE_NAME}"
 DISPLAY_NAME="${DISPLAY_NAME:-Clash Manager}"
 printf '%s' "$SERVICE_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid SERVICE_NAME' >&2; exit 1; }
@@ -31,10 +35,10 @@ trap cleanup EXIT
 mkdir -p "$ROOT/dist"
 for ARCH in $ARCHES; do
     STAGE="$WORK/$ARCH"
-    APP="$STAGE/usr/lib/clash-manager"
-    mkdir -p "$APP/bin" "$APP/core" "$STAGE/DEBIAN" "$STAGE/etc/clash-manager" "$STAGE/lib/systemd/system" "$STAGE/usr/share/doc/clash-manager"
+    APP="$STAGE/usr/lib/$APP_NAME"
+    mkdir -p "$APP/bin" "$APP/core" "$STAGE/DEBIAN" "$STAGE/etc/$APP_NAME" "$STAGE/lib/systemd/system" "$STAGE/usr/share/doc/$APP_NAME"
     for component in web helper; do
-        (cd "$ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "-s -w -X main.version=$APP_RELEASE_VERSION" -o "$APP/bin/clash-$component" "./cmd/clash-for-fnos-$component")
+        (cd "$ROOT/backend" && CGO_ENABLED=0 GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "-s -w -X main.version=$APP_RELEASE_VERSION" -o "$APP/bin/$BIN_PREFIX-$component" "./cmd/clash-for-fnos-$component")
     done
     case "$ARCH" in amd64) CORE_ARCH=x86;; arm64) CORE_ARCH=arm;; esac
     cp -R "$ROOT/resources/core/$CORE_ARCH/." "$APP/core/"
@@ -44,19 +48,28 @@ for ARCH in $ARCHES; do
     cp "$ROOT/packaging/deb/prepare-linux" "$ROOT/packaging/deb/wait-helper" "$ROOT/packaging/deb/start-helper" "$APP/"
     cp "$ROOT/packaging/deb/clash-manager.service" "$STAGE/lib/systemd/system/$SERVICE_NAME.service"
     cp "$ROOT/packaging/deb/clash-manager-helper.service" "$STAGE/lib/systemd/system/$SERVICE_NAME-helper.service"
-    cp "$ROOT/packaging/deb/clash-manager.conf" "$STAGE/etc/clash-manager/"
+    cp "$ROOT/packaging/deb/clash-manager.conf" "$STAGE/etc/$APP_NAME/$APP_NAME.conf"
     cp "$ROOT/packaging/deb/postinst" "$ROOT/packaging/deb/prerm" "$ROOT/packaging/deb/postrm" "$STAGE/DEBIAN/"
-    # Rename unit references; installed paths and the service user stay unchanged.
-    for file in "$STAGE/lib/systemd/system/$SERVICE_NAME.service" "$STAGE/lib/systemd/system/$SERVICE_NAME-helper.service" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm"; do
+    cp "$ROOT/packaging/deb/migrate-legacy" "$APP/migrate-legacy"
+    sed -i "s/@@APP@@/$APP_NAME/g" "$APP/migrate-legacy"
+    # Rename service units, installed paths, user and binaries in the staged copies.
+    for file in "$STAGE/lib/systemd/system/$SERVICE_NAME.service" "$STAGE/lib/systemd/system/$SERVICE_NAME-helper.service" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm" "$APP/prepare-linux" "$APP/wait-helper" "$APP/start-helper" "$STAGE/etc/$APP_NAME/$APP_NAME.conf"; do
         sed -i \
             -e "s/clash-manager-helper\.service/$SERVICE_NAME-helper.service/g" \
             -e "s/clash-manager\.service/$SERVICE_NAME.service/g" \
+            -e "s#/usr/lib/clash-manager#/usr/lib/$APP_NAME#g" \
+            -e "s#/etc/clash-manager#/etc/$APP_NAME#g" \
+            -e "s#/var/lib/clash-manager#/var/lib/$APP_NAME#g" \
+            -e "s#/run/clash-manager#/run/$APP_NAME#g" \
+            -e "s/\bclash-web\b/$BIN_PREFIX-web/g" \
+            -e "s/\bclash-helper\b/$BIN_PREFIX-helper/g" \
+            -e "s/\bclash-manager\b/$APP_NAME/g" \
             -e "s/Clash Manager/$DISPLAY_NAME/g" \
             "$file"
     done
-    cp "$ROOT/LICENSE" "$STAGE/usr/share/doc/clash-manager/copyright"
-    cp "$ROOT/packaging/deb/README.md" "$ROOT/packaging/deb/README.en.md" "$STAGE/usr/share/doc/clash-manager/"
-    printf '%s\n' /etc/clash-manager/clash-manager.conf > "$STAGE/DEBIAN/conffiles"
+    cp "$ROOT/LICENSE" "$STAGE/usr/share/doc/$APP_NAME/copyright"
+    cp "$ROOT/packaging/deb/README.md" "$ROOT/packaging/deb/README.en.md" "$STAGE/usr/share/doc/$APP_NAME/"
+    printf '%s\n' "/etc/$APP_NAME/$APP_NAME.conf" > "$STAGE/DEBIAN/conffiles"
     cat > "$STAGE/DEBIAN/control" <<CONTROL
 Package: $PACKAGE_NAME
 Version: $APP_RELEASE_VERSION
@@ -74,7 +87,7 @@ CONTROL
     find "$STAGE" -name '._*' -delete
     find "$STAGE" -type d -exec chmod 755 {} +
     find "$STAGE" -type f -exec chmod 644 {} +
-    chmod 755 "$APP/bin/"* "$APP/prepare-linux" "$APP/wait-helper" "$APP/start-helper" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm"
+    chmod 755 "$APP/bin/"* "$APP/prepare-linux" "$APP/wait-helper" "$APP/start-helper" "$APP/migrate-legacy" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm"
     python3 - "$STAGE" <<'PYMD5'
 import hashlib, pathlib, sys
 root = pathlib.Path(sys.argv[1])

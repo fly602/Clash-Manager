@@ -2,6 +2,7 @@
 set -eu
 case "$1" in
     configure)
+        /usr/lib/clash-manager/migrate-legacy
         if ! getent group clash-manager >/dev/null; then
             addgroup --system clash-manager
         fi
