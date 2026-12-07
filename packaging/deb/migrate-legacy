@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 APP='@@APP@@'
+CORE_NAME='@@CORE_NAME@@'
+CORE_DIR='@@CORE_DIR@@'
 LEGACY='clash-manager'
 
 [ "$APP" = "$LEGACY" ] && exit 0
@@ -60,6 +62,33 @@ fi
 # The old socket directory is recreated by systemd.
 rm -rf "/run/$LEGACY"
 
+# Rename the managed core binary, its state files and the core config directory.
+CORE_STATE="/var/lib/$APP/state/managed-core"
+if [ "$CORE_NAME" != "mihomo" ] && [ -e "$CORE_STATE/mihomo" ] && [ ! -e "$CORE_STATE/$CORE_NAME" ]; then
+    mv "$CORE_STATE/mihomo" "$CORE_STATE/$CORE_NAME"
+fi
+if [ "$CORE_NAME" != "mihomo" ]; then
+    for suffix in pid log; do
+        if [ -e "$CORE_STATE/mihomo.$suffix" ] && [ ! -e "$CORE_STATE/$CORE_NAME.$suffix" ]; then
+            mv "$CORE_STATE/mihomo.$suffix" "$CORE_STATE/$CORE_NAME.$suffix"
+        fi
+    done
+    for old in "$CORE_STATE"/mihomo.log.part-*; do
+        [ -e "$old" ] || continue
+        suffix=${old##*mihomo.log.part-}
+        [ -e "$CORE_STATE/$CORE_NAME.log.part-$suffix" ] || mv "$old" "$CORE_STATE/$CORE_NAME.log.part-$suffix"
+    done
+fi
+CORE_CONFIG="/var/lib/$APP/config"
+if [ "$CORE_DIR" != "mihomo" ] && [ -d "$CORE_CONFIG/mihomo" ]; then
+    if [ -e "$CORE_CONFIG/$CORE_DIR" ]; then
+        cp -an "$CORE_CONFIG/mihomo/." "$CORE_CONFIG/$CORE_DIR/"
+        rm -rf "$CORE_CONFIG/mihomo"
+    else
+        mv "$CORE_CONFIG/mihomo" "$CORE_CONFIG/$CORE_DIR"
+    fi
+fi
+
 # Rewrite absolute legacy paths stored in settings, profiles and backups.
 if [ -d "/var/lib/$APP" ]; then
     find "/var/lib/$APP" -type f \( -name '*.json' -o -name '*.yaml' -o -name '*.yml' \) -print0 2>/dev/null \
@@ -67,7 +96,9 @@ if [ -d "/var/lib/$APP" ]; then
             -e "s#/usr/lib/$LEGACY#/usr/lib/$APP#g" \
             -e "s#/etc/$LEGACY#/etc/$APP#g" \
             -e "s#/var/lib/$LEGACY#/var/lib/$APP#g" \
-            -e "s#/run/$LEGACY#/run/$APP#g"
+            -e "s#/run/$LEGACY#/run/$APP#g" \
+            -e "s#/config/mihomo#/config/$CORE_DIR#g" \
+            -e "s#/managed-core/mihomo#/managed-core/$CORE_NAME#g"
 fi
 
 # Old absolute paths can also appear in retained core and web logs.
@@ -77,7 +108,9 @@ if [ -d "/var/lib/$APP" ]; then
             -e "s#/usr/lib/$LEGACY#/usr/lib/$APP#g" \
             -e "s#/etc/$LEGACY#/etc/$APP#g" \
             -e "s#/var/lib/$LEGACY#/var/lib/$APP#g" \
-            -e "s#/run/$LEGACY#/run/$APP#g"
+            -e "s#/run/$LEGACY#/run/$APP#g" \
+            -e "s#/config/mihomo#/config/$CORE_DIR#g" \
+            -e "s#/managed-core/mihomo#/managed-core/$CORE_NAME#g"
 fi
 
 log "migrated $LEGACY to $APP"

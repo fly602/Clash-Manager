@@ -126,7 +126,8 @@ func (h *helper) processes() []processInfo {
 		}
 		exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
 		base := strings.ToLower(filepath.Base(exe))
-		if !strings.Contains(base, "mihomo") && !strings.Contains(base, "clash-meta") {
+		managed := managedExecutable(exe, h.config.managedCore)
+		if !managed && !strings.Contains(base, "mihomo") && !strings.Contains(base, "clash-meta") {
 			continue
 		}
 		dir := option(args, "-d", "--dir", "--home-dir")
@@ -138,7 +139,6 @@ func (h *helper) processes() []processInfo {
 			cwd, _ := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
 			file = filepath.Join(cwd, file)
 		}
-		managed := managedExecutable(exe, h.config.managedCore)
 		if managed {
 			exe = h.config.managedCore
 		}

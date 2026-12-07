@@ -75,7 +75,7 @@ func (g *gateway) ruleImportHome(ctx context.Context) (string, error) {
 		}
 		return home, nil
 	}
-	return filepath.Join(filepath.Dir(g.config.profileDir), "mihomo"), nil
+	return filepath.Join(filepath.Dir(g.config.profileDir), env("APP_CORE_DIR", "mihomo")), nil
 }
 func (g *gateway) handleRuleImportAPI(w http.ResponseWriter, r *http.Request, id, operation string) bool {
 	if r.Method != http.MethodPost || (operation != "preview" && operation != "save") {

@@ -9,6 +9,15 @@ APP_NAME="${APP_NAME:-$PACKAGE_NAME}"
 printf '%s' "$APP_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid APP_NAME' >&2; exit 1; }
 BIN_PREFIX="${BIN_PREFIX:-$([ "$APP_NAME" = clash-manager ] && echo clash || echo "$APP_NAME")}"
 printf '%s' "$BIN_PREFIX" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$' || { echo 'Invalid BIN_PREFIX' >&2; exit 1; }
+if [ "$APP_NAME" = clash-manager ]; then
+    CORE_NAME="${CORE_NAME:-mihomo}"
+    CORE_DIR="${CORE_DIR:-mihomo}"
+else
+    CORE_NAME="${CORE_NAME:-$APP_NAME-core}"
+    CORE_DIR="${CORE_DIR:-core}"
+fi
+printf '%s' "$CORE_NAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$' || { echo 'Invalid CORE_NAME' >&2; exit 1; }
+printf '%s' "$CORE_DIR" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$' || { echo 'Invalid CORE_DIR' >&2; exit 1; }
 SERVICE_NAME="${SERVICE_NAME:-$PACKAGE_NAME}"
 DISPLAY_NAME="${DISPLAY_NAME:-Clash Manager}"
 printf '%s' "$SERVICE_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid SERVICE_NAME' >&2; exit 1; }
@@ -51,7 +60,7 @@ for ARCH in $ARCHES; do
     cp "$ROOT/packaging/deb/clash-manager.conf" "$STAGE/etc/$APP_NAME/$APP_NAME.conf"
     cp "$ROOT/packaging/deb/postinst" "$ROOT/packaging/deb/prerm" "$ROOT/packaging/deb/postrm" "$STAGE/DEBIAN/"
     cp "$ROOT/packaging/deb/migrate-legacy" "$APP/migrate-legacy"
-    sed -i "s/@@APP@@/$APP_NAME/g" "$APP/migrate-legacy"
+    sed -i "s/@@APP@@/$APP_NAME/g; s/@@CORE_NAME@@/$CORE_NAME/g; s/@@CORE_DIR@@/$CORE_DIR/g" "$APP/migrate-legacy"
     # Rename service units, installed paths, user and binaries in the staged copies.
     for file in "$STAGE/lib/systemd/system/$SERVICE_NAME.service" "$STAGE/lib/systemd/system/$SERVICE_NAME-helper.service" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm" "$APP/prepare-linux" "$APP/wait-helper" "$APP/start-helper" "$STAGE/etc/$APP_NAME/$APP_NAME.conf"; do
         sed -i \
@@ -63,6 +72,8 @@ for ARCH in $ARCHES; do
             -e "s#/run/clash-manager#/run/$APP_NAME#g" \
             -e "s/\bclash-web\b/$BIN_PREFIX-web/g" \
             -e "s/\bclash-helper\b/$BIN_PREFIX-helper/g" \
+            -e "s/@CORE_NAME@/$CORE_NAME/g" \
+            -e "s/@CORE_DIR@/$CORE_DIR/g" \
             -e "s/\bclash-manager\b/$APP_NAME/g" \
             -e "s/Clash Manager/$DISPLAY_NAME/g" \
             "$file"

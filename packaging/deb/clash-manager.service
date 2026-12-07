@@ -8,7 +8,7 @@ Type=simple
 User=clash-manager
 Group=clash-manager
 UMask=0027
-Environment=APP_PLATFORM=linux APP_DIR=/usr/lib/clash-manager APP_CONFIG_DIR=/var/lib/clash-manager/config APP_STATE_DIR=/var/lib/clash-manager/state PRIV_SOCKET_PATH=/run/clash-manager/helper.sock PUBLIC_DIR=/usr/lib/clash-manager/public
+Environment=APP_PLATFORM=linux APP_DIR=/usr/lib/clash-manager APP_CONFIG_DIR=/var/lib/clash-manager/config APP_STATE_DIR=/var/lib/clash-manager/state PRIV_SOCKET_PATH=/run/clash-manager/helper.sock PUBLIC_DIR=/usr/lib/clash-manager/public APP_CORE_NAME=@CORE_NAME@ APP_CORE_DIR=@CORE_DIR@
 EnvironmentFile=/etc/clash-manager/clash-manager.conf
 ExecStart=/usr/lib/clash-manager/bin/clash-web
 Restart=on-failure

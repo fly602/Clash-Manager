@@ -93,10 +93,11 @@ func loadConfig() helperConfig {
 	varDir := runtimeenv.VarDir()
 	appDir := runtimeenv.AppDir()
 	managedCoreDir := filepath.Join(varDir, "managed-core")
-	managedConfigDir := filepath.Join(etcDir, "mihomo")
+	coreName := env("APP_CORE_NAME", "mihomo")
+	managedConfigDir := filepath.Join(etcDir, env("APP_CORE_DIR", "mihomo"))
 	return helperConfig{
 		socket: env("PRIV_SOCKET_PATH", "/tmp/clash-for-fnos-priv.sock"), etcDir: etcDir, varDir: varDir, appDir: appDir,
-		managedCoreDir: managedCoreDir, managedCore: filepath.Join(managedCoreDir, "mihomo"), managedPID: filepath.Join(managedCoreDir, "mihomo.pid"), managedLog: filepath.Join(managedCoreDir, "mihomo.log"),
+		managedCoreDir: managedCoreDir, managedCore: filepath.Join(managedCoreDir, coreName), managedPID: filepath.Join(managedCoreDir, coreName+".pid"), managedLog: filepath.Join(managedCoreDir, coreName+".log"),
 		managedConfigDir: managedConfigDir, managedConfig: filepath.Join(managedConfigDir, "config.yaml"), coreModeFile: filepath.Join(etcDir, "core-mode.json"), bootstrapMetaFile: filepath.Join(etcDir, "managed-core-meta.json"),
 		stageDir: filepath.Join(varDir, "core-stage"), backupDir: filepath.Join(etcDir, "system-backups"), proxySettingsFile: filepath.Join(etcDir, "proxy-environment.json"), iconSettingsFile: filepath.Join(etcDir, "app-icon.json"),
 	}
