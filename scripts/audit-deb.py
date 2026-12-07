@@ -28,6 +28,7 @@ for file in args.packages:
         def get(archive,path): return archive.extractfile('./'+path).read()
         metadata=get(control,'control').decode()
         arch=re.search(r'^Architecture: (\w+)$',metadata,re.M)[1]
+        service=re.search(r'^Package: (\S+)$',metadata,re.M)[1]
         assert arch in ['amd64','arm64'] and f'Version: {version}\n' in metadata
         assert 'systemd (>= 247)' in metadata and 'init-system-helpers' in metadata
         assert get(control,'conffiles').decode().strip()=='/etc/clash-manager/clash-manager.conf'
@@ -58,8 +59,8 @@ for file in args.packages:
             if m.name.startswith('./usr/lib/clash-manager/public/') and m.isfile():
                 rel=m.name.removeprefix('./usr/lib/clash-manager/public/')
                 assert data.extractfile(m).read()==(root/'web/dist'/rel).read_bytes(),rel
-        assert 'APP_PLATFORM=linux' in get(data,'lib/systemd/system/clash-manager.service').decode()
-        assert 'PartOf=clash-manager.service' in get(data,'lib/systemd/system/clash-manager-helper.service').decode()
+        assert 'APP_PLATFORM=linux' in get(data,f'lib/systemd/system/{service}.service').decode()
+        assert f'PartOf={service}.service' in get(data,f'lib/systemd/system/{service}-helper.service').decode()
         assert b'APP_AUTH_PASSWORD_FILE' in get(data,'usr/lib/clash-manager/start-helper')
     sha=hashlib.sha256(raw).hexdigest()
     assert file.with_suffix('.deb.sha256').read_text().split()[0]==sha

@@ -3,6 +3,20 @@ set -euo pipefail
 export LC_ALL=C LANG=C COPYFILE_DISABLE=1
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_RELEASE_VERSION="$(cat "$ROOT/VERSION")"
+PACKAGE_NAME="${PACKAGE_NAME:-clash-manager}"
+printf '%s' "$PACKAGE_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid PACKAGE_NAME' >&2; exit 1; }
+SERVICE_NAME="${SERVICE_NAME:-$PACKAGE_NAME}"
+DISPLAY_NAME="${DISPLAY_NAME:-Clash Manager}"
+printf '%s' "$SERVICE_NAME" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid SERVICE_NAME' >&2; exit 1; }
+printf '%s' "$DISPLAY_NAME" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9 ._+-]*$' || { echo 'Invalid DISPLAY_NAME' >&2; exit 1; }
+REPLACES_PACKAGE="${REPLACES_PACKAGE:-}"
+REPLACES_FIELDS=''
+if [ -n "$REPLACES_PACKAGE" ]; then
+    printf '%s' "$REPLACES_PACKAGE" | grep -Eq '^[a-z0-9][a-z0-9+.-]+$' || { echo 'Invalid REPLACES_PACKAGE' >&2; exit 1; }
+    REPLACES_FIELDS="Conflicts: $REPLACES_PACKAGE
+Replaces: $REPLACES_PACKAGE
+"
+fi
 ARCH="${1:-all}"
 case "$ARCH" in amd64|arm64) ARCHES="$ARCH";; all) ARCHES='amd64 arm64';; *) echo 'Usage: build-deb.sh [amd64|arm64|all]' >&2; exit 1;; esac
 "$ROOT/scripts/sync-version.sh"
@@ -28,21 +42,30 @@ for ARCH in $ARCHES; do
     cp -R "$ROOT/assets/geodata" "$APP/geodata"
     cp -R "$ROOT/assets/licenses" "$APP/licenses"
     cp "$ROOT/packaging/deb/prepare-linux" "$ROOT/packaging/deb/wait-helper" "$ROOT/packaging/deb/start-helper" "$APP/"
-    cp "$ROOT/packaging/deb/"*.service "$STAGE/lib/systemd/system/"
+    cp "$ROOT/packaging/deb/clash-manager.service" "$STAGE/lib/systemd/system/$SERVICE_NAME.service"
+    cp "$ROOT/packaging/deb/clash-manager-helper.service" "$STAGE/lib/systemd/system/$SERVICE_NAME-helper.service"
     cp "$ROOT/packaging/deb/clash-manager.conf" "$STAGE/etc/clash-manager/"
     cp "$ROOT/packaging/deb/postinst" "$ROOT/packaging/deb/prerm" "$ROOT/packaging/deb/postrm" "$STAGE/DEBIAN/"
+    # Rename unit references; installed paths and the service user stay unchanged.
+    for file in "$STAGE/lib/systemd/system/$SERVICE_NAME.service" "$STAGE/lib/systemd/system/$SERVICE_NAME-helper.service" "$STAGE/DEBIAN/postinst" "$STAGE/DEBIAN/prerm" "$STAGE/DEBIAN/postrm"; do
+        sed -i \
+            -e "s/clash-manager-helper\.service/$SERVICE_NAME-helper.service/g" \
+            -e "s/clash-manager\.service/$SERVICE_NAME.service/g" \
+            -e "s/Clash Manager/$DISPLAY_NAME/g" \
+            "$file"
+    done
     cp "$ROOT/LICENSE" "$STAGE/usr/share/doc/clash-manager/copyright"
     cp "$ROOT/packaging/deb/README.md" "$ROOT/packaging/deb/README.en.md" "$STAGE/usr/share/doc/clash-manager/"
     printf '%s\n' /etc/clash-manager/clash-manager.conf > "$STAGE/DEBIAN/conffiles"
     cat > "$STAGE/DEBIAN/control" <<CONTROL
-Package: clash-manager
+Package: $PACKAGE_NAME
 Version: $APP_RELEASE_VERSION
 Architecture: $ARCH
 Maintainer: chenpingonline <chenpingonline@users.noreply.github.com>
 Section: net
 Priority: optional
 Depends: ca-certificates, bash, curl, util-linux, iproute2, iptables, nftables, adduser, systemd (>= 247), init-system-helpers
-Homepage: https://github.com/chenpingonline/Clash-Manager
+${REPLACES_FIELDS}Homepage: https://github.com/chenpingonline/Clash-Manager
 Description: Mihomo proxy manager for Linux
  Web management of subscriptions, proxies, rules, DNS and TUN.
  Includes Mihomo Core and a systemd-managed privileged helper.
@@ -62,7 +85,7 @@ for path in sorted(root.rglob('*')):
         lines.append(hashlib.md5(path.read_bytes()).hexdigest() + '  ' + relative)
 (root / 'DEBIAN/md5sums').write_text('\n'.join(lines) + '\n')
 PYMD5
-    FILE="clash-manager_${APP_RELEASE_VERSION}_${ARCH}.deb"
+    FILE="${PACKAGE_NAME}_${APP_RELEASE_VERSION}_${ARCH}.deb"
     if command -v dpkg-deb >/dev/null; then
         COPYFILE_DISABLE=1 LC_ALL=C dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$ROOT/dist/$FILE"
     else
